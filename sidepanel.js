@@ -3,10 +3,40 @@
 let currentPins = [];
 let scrollTimeout = null; // Track fallback timeout
 
+// Track current tab URL to detect changes
+let currentTabUrl = null;
+
 // Initialize
 document.addEventListener('DOMContentLoaded', () => {
   setupEventListeners();
   loadPins();
+  
+  // Listen for tab updates (for ChatGPT conversation switching)
+  chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+    if (changeInfo.url && tab.active) {
+      // URL changed, reload pins
+      setTimeout(() => {
+        loadPins();
+      }, 300); // Small delay to let content script initialize
+    }
+  });
+  
+  // Listen for tab activation (when switching tabs)
+  chrome.tabs.onActivated.addListener((activeInfo) => {
+    setTimeout(() => {
+      loadPins();
+    }, 100);
+  });
+  
+  // Periodically check for URL changes (for client-side routing like ChatGPT)
+  setInterval(() => {
+    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+      if (tabs[0] && tabs[0].url !== currentTabUrl) {
+        currentTabUrl = tabs[0].url;
+        loadPins();
+      }
+    });
+  }, 1000);
   
   // Listen for updates from content script
   chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
@@ -192,9 +222,12 @@ function renderPins() {
   }
   
   pinsList.innerHTML = currentPins.map((pin, index) => {
-    const previewText = escapeHtml(pin.preview);
-    const isLongPreview = pin.preview && pin.preview.length > 100;
-    const shortPreview = isLongPreview ? pin.preview.substring(0, 100) + '...' : pin.preview;
+    const previewText = escapeHtml(pin.preview || '');
+    // Always show "show more" button if there's any preview
+    // For short previews, it will show next div/next thing
+    const hasPreview = pin.preview && pin.preview.trim().length > 0;
+    const isLongPreview = hasPreview && pin.preview.length > 100;
+    const shortPreview = isLongPreview ? pin.preview.substring(0, 100) + '...' : (pin.preview || '');
     const displayName = pin.name || `Pin ${index + 1}`;
     
     return `
@@ -205,7 +238,7 @@ function renderPins() {
       </div>
       <div class="pin-preview-container">
         <div class="pin-preview-short">${escapeHtml(shortPreview)}</div>
-        ${isLongPreview ? `
+        ${hasPreview ? `
           <button class="pin-expand-btn" data-pin-id="${pin.id}">
             <span class="expand-text">Show more</span>
             <span class="collapse-text" style="display: none;">Show less</span>
@@ -316,57 +349,54 @@ function togglePinPreview(event, pinId) {
       expandText.style.display = 'inline';
       collapseText.style.display = 'none';
     } else {
-      // Expand - fetch more content if not already loaded
-      if (!fullPreview.dataset.expanded) {
-        // Show loading state
-        fullPreview.textContent = 'Loading more content...';
-        fullPreview.style.display = 'block';
+      // Expand - always fetch more content (next div/next thing)
+      // Show loading state
+      fullPreview.textContent = 'Loading more content...';
+      fullPreview.style.display = 'block';
+      
+      // Find the pin to get scrollY
+      const pin = currentPins.find(p => p.id === pinId);
+      if (pin && pin.scrollY !== undefined) {
+        // Check if preview is short - if so, prioritize next div content
+        const isShortPreview = !pin.preview || pin.preview.length < 100;
         
-        // Find the pin to get scrollY
-        const pin = currentPins.find(p => p.id === pinId);
-        if (pin && pin.scrollY !== undefined) {
-          // Fetch expanded preview from content script
-          chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-            const tab = tabs[0];
-            if (!tab.url || tab.url.startsWith('chrome://') || tab.url.startsWith('chrome-extension://') || tab.url.startsWith('edge://')) {
-              // Can't fetch, just show what we have
-              fullPreview.innerHTML = escapeHtml(pin.preview);
+        // Fetch expanded preview from content script
+        chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+          const tab = tabs[0];
+          if (!tab.url || tab.url.startsWith('chrome://') || tab.url.startsWith('chrome-extension://') || tab.url.startsWith('edge://')) {
+            // Can't fetch, just show what we have
+            fullPreview.innerHTML = escapeHtml(pin.preview || '');
+            fullPreview.dataset.expanded = 'true';
+            expandText.style.display = 'none';
+            collapseText.style.display = 'inline';
+            return;
+          }
+          
+          ensureContentScript(tab.id, () => {
+            chrome.tabs.sendMessage(tab.id, { 
+              action: 'getExpandedPreview', 
+              scrollY: pin.scrollY,
+              preferNextContent: isShortPreview // Tell content script to prioritize next div if preview is short
+            }, (response) => {
+              if (chrome.runtime.lastError) {
+                console.error('Error getting expanded preview:', chrome.runtime.lastError);
+                // Fallback to original preview
+                fullPreview.innerHTML = escapeHtml(pin.preview || '');
+              } else if (response && response.preview) {
+                fullPreview.innerHTML = escapeHtml(response.preview);
+              } else {
+                fullPreview.innerHTML = escapeHtml(pin.preview || '');
+              }
               fullPreview.dataset.expanded = 'true';
               expandText.style.display = 'none';
               collapseText.style.display = 'inline';
-              return;
-            }
-            
-            ensureContentScript(tab.id, () => {
-              chrome.tabs.sendMessage(tab.id, { 
-                action: 'getExpandedPreview', 
-                scrollY: pin.scrollY 
-              }, (response) => {
-                if (chrome.runtime.lastError) {
-                  console.error('Error getting expanded preview:', chrome.runtime.lastError);
-                  // Fallback to original preview
-                  fullPreview.innerHTML = escapeHtml(pin.preview);
-                } else if (response && response.preview) {
-                  fullPreview.innerHTML = escapeHtml(response.preview);
-                } else {
-                  fullPreview.innerHTML = escapeHtml(pin.preview);
-                }
-                fullPreview.dataset.expanded = 'true';
-                expandText.style.display = 'none';
-                collapseText.style.display = 'inline';
-              });
             });
           });
-        } else {
-          // No scrollY, just show original preview
-          fullPreview.innerHTML = escapeHtml(pin.preview);
-          fullPreview.dataset.expanded = 'true';
-          expandText.style.display = 'none';
-          collapseText.style.display = 'inline';
-        }
+        });
       } else {
-        // Already expanded, just show it
-        fullPreview.style.display = 'block';
+        // No scrollY, just show original preview
+        fullPreview.innerHTML = escapeHtml(pin.preview || '');
+        fullPreview.dataset.expanded = 'true';
         expandText.style.display = 'none';
         collapseText.style.display = 'inline';
       }

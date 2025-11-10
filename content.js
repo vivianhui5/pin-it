@@ -9,6 +9,7 @@ let scrollAbortController = null; // Track if scroll should be aborted
 let scrollPromise = null; // Track current scroll operation
 let savePinsPromise = null; // Track current save operation
 let addPinDebounceTimeout = null; // Debounce rapid addPin calls
+let currentPageKey = null; // Key for current page (conversation ID for ChatGPT, URL for others)
 
 // Initialize: Load existing pins for this page
 function initialize() {
@@ -46,8 +47,10 @@ function initialize() {
           return;
         }
         
-        const url = window.location.href;
-        pins = result?.pins?.[url] || [];
+        const pageKey = getPageKey();
+        currentPageKey = pageKey;
+        console.log('Loading pins for page key:', pageKey);
+        pins = result?.pins?.[pageKey] || [];
         pinCounter = pins.length;
         isReady = true;
         updateSidePanel();
@@ -66,7 +69,54 @@ function initialize() {
   }
 }
 
+// Get page key (conversation ID for ChatGPT, full URL for others)
+function getPageKey() {
+  const url = window.location.href;
+  
+  // Check if this is ChatGPT
+  if (url.includes('chat.openai.com') || url.includes('chatgpt.com')) {
+    // Extract conversation ID from URL
+    // ChatGPT URLs look like: https://chat.openai.com/c/conversation-id or https://chatgpt.com/c/conversation-id
+    const match = url.match(/\/c\/([a-f0-9-]+)/);
+    if (match && match[1]) {
+      return `chatgpt-${match[1]}`;
+    }
+    // Fallback: try to get from pathname
+    const pathMatch = window.location.pathname.match(/\/c\/([a-f0-9-]+)/);
+    if (pathMatch && pathMatch[1]) {
+      return `chatgpt-${pathMatch[1]}`;
+    }
+  }
+  
+  // For other pages, use full URL
+  return url;
+}
+
+// Watch for URL changes (for ChatGPT client-side routing)
+let lastUrl = window.location.href;
+function checkUrlChange() {
+  const currentUrl = window.location.href;
+  if (currentUrl !== lastUrl) {
+    lastUrl = currentUrl;
+    const newPageKey = getPageKey();
+    if (newPageKey !== currentPageKey) {
+      console.log('Page changed, reloading pins. Old key:', currentPageKey, 'New key:', newPageKey);
+      currentPageKey = newPageKey;
+      initialize();
+    }
+  }
+}
+
+// Check for URL changes periodically (ChatGPT uses client-side routing)
+setInterval(checkUrlChange, 500);
+
+// Also listen for popstate events
+window.addEventListener('popstate', () => {
+  setTimeout(checkUrlChange, 100);
+});
+
 // Start initialization
+currentPageKey = getPageKey();
 initialize();
 
 // Listen for messages from side panel
@@ -87,6 +137,8 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === 'getExpandedPreview') {
     // Find the pin to get more context
     const pin = pins.find(p => p.scrollY === request.scrollY || Math.abs(p.scrollY - request.scrollY) < 10);
+    const preferNextContent = request.preferNextContent || false; // If true, prioritize next div over current element
+    
     if (pin) {
       // Try to get expanded preview at current scroll position
       // First, try to find element using stored selectors
@@ -106,13 +158,37 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         }
       }
       
-      // If we found an element, get more content from it and siblings
+      // If we found an element, get more content
       if (element) {
-        const text = extractTextFromElement(element, true);
-        const moreText = getMoreContent(element);
-        const expandedPreview = text + (moreText ? '\n\n' + moreText : '');
-        sendResponse({ preview: expandedPreview });
-        return false;
+        if (preferNextContent) {
+          // For short previews, prioritize next div/next content
+          const moreText = getMoreContent(element);
+          if (moreText) {
+            // Show next content prominently
+            const currentText = extractTextFromElement(element, false);
+            let expandedPreview = currentText;
+            if (moreText) {
+              expandedPreview += '\n\n--- Next Content ---\n\n' + moreText;
+            }
+            sendResponse({ preview: expandedPreview });
+            return false;
+          } else {
+            // No next content found, show full current element
+            const text = extractTextFromElement(element, true);
+            sendResponse({ preview: text });
+            return false;
+          }
+        } else {
+          // Normal flow: get full text from current element + next content
+          const text = extractTextFromElement(element, true);
+          const moreText = getMoreContent(element);
+          let expandedPreview = text;
+          if (moreText) {
+            expandedPreview += '\n\n--- Next Content ---\n\n' + moreText;
+          }
+          sendResponse({ preview: expandedPreview });
+          return false;
+        }
       }
     }
     
@@ -664,53 +740,109 @@ function getMoreContent(element) {
   if (!element) return '';
   
   let moreText = '';
+  const collectedTexts = [];
   
-  // Try to get next sibling element
+  // Strategy 1: Try to get next sibling elements (up to 3)
   let nextSibling = element.nextElementSibling;
   let attempts = 0;
-  while (nextSibling && attempts < 3) {
+  while (nextSibling && attempts < 5) {
     const siblingText = extractTextFromElement(nextSibling, false);
     if (siblingText && siblingText.length > 20) {
-      moreText += siblingText;
-      break;
+      collectedTexts.push(siblingText);
+      // Collect up to 3 siblings
+      if (collectedTexts.length >= 3) break;
     }
     nextSibling = nextSibling.nextElementSibling;
     attempts++;
   }
   
-  // If no next sibling, try parent container's other children
-  if (!moreText && element.parentElement) {
+  // Strategy 2: If no next sibling, try parent container's other children
+  if (collectedTexts.length === 0 && element.parentElement) {
     const parent = element.parentElement;
     const siblings = Array.from(parent.children);
     const currentIndex = siblings.indexOf(element);
     
-    // Get next sibling in parent
-    if (currentIndex >= 0 && currentIndex < siblings.length - 1) {
-      const nextEl = siblings[currentIndex + 1];
-      const siblingText = extractTextFromElement(nextEl, false);
-      if (siblingText && siblingText.length > 20) {
-        moreText = siblingText;
-      }
-    }
-    
-    // If still no text, try getting more from parent itself
-    if (!moreText) {
-      const parentText = extractTextFromElement(parent, false);
-      if (parentText && parentText.length > 100) {
-        // Get the part after the current element's text
-        const currentText = extractTextFromElement(element, false);
-        const currentIndexInParent = parentText.indexOf(currentText);
-        if (currentIndexInParent >= 0) {
-          const afterText = parentText.substring(currentIndexInParent + currentText.length).trim();
-          if (afterText.length > 20) {
-            moreText = afterText.substring(0, 300); // Limit additional text
-          }
+    // Get next siblings in parent (up to 3)
+    if (currentIndex >= 0) {
+      for (let i = currentIndex + 1; i < siblings.length && collectedTexts.length < 3; i++) {
+        const nextEl = siblings[i];
+        const siblingText = extractTextFromElement(nextEl, false);
+        if (siblingText && siblingText.length > 20) {
+          collectedTexts.push(siblingText);
         }
       }
     }
   }
   
-  return cleanText(moreText, 400);
+  // Strategy 3: For ChatGPT, try to find next message with higher data-start
+  if (collectedTexts.length === 0 && element.hasAttribute && element.hasAttribute('data-start')) {
+    const currentDataStart = parseInt(element.getAttribute('data-start'), 10);
+    if (!isNaN(currentDataStart)) {
+      // Find next element with data-start
+      const allElements = document.querySelectorAll('[data-start]');
+      let nextElement = null;
+      let minDiff = Infinity;
+      
+      for (const el of allElements) {
+        const elStart = parseInt(el.getAttribute('data-start'), 10);
+        if (!isNaN(elStart) && elStart > currentDataStart) {
+          const diff = elStart - currentDataStart;
+          if (diff < minDiff && diff < 100) { // Only get nearby elements
+            minDiff = diff;
+            nextElement = el;
+          }
+        }
+      }
+      
+      if (nextElement) {
+        const nextText = extractTextFromElement(nextElement, false);
+        if (nextText && nextText.length > 20) {
+          collectedTexts.push(nextText);
+        }
+      }
+    }
+  }
+  
+  // Strategy 4: Try to find next div/section/article in the DOM
+  if (collectedTexts.length === 0) {
+    // Walk up to find a container, then get its next sibling
+    let current = element;
+    for (let i = 0; i < 3 && current; i++) {
+      if (current.parentElement) {
+        const parent = current.parentElement;
+        const siblings = Array.from(parent.children);
+        const currentIndex = siblings.indexOf(current);
+        
+        if (currentIndex >= 0 && currentIndex < siblings.length - 1) {
+          // Try next few siblings
+          for (let j = currentIndex + 1; j < siblings.length && j < currentIndex + 4; j++) {
+            const nextEl = siblings[j];
+            const tagName = nextEl.tagName?.toLowerCase();
+            // Prefer content elements
+            if (['div', 'section', 'article', 'p', 'li'].includes(tagName)) {
+              const nextText = extractTextFromElement(nextEl, false);
+              if (nextText && nextText.length > 20) {
+                collectedTexts.push(nextText);
+                if (collectedTexts.length >= 2) break;
+              }
+            }
+          }
+        }
+        
+        if (collectedTexts.length > 0) break;
+        current = parent;
+      } else {
+        break;
+      }
+    }
+  }
+  
+  // Combine all collected texts
+  if (collectedTexts.length > 0) {
+    moreText = collectedTexts.join('\n\n---\n\n');
+  }
+  
+  return cleanText(moreText, 800); // Increased limit for more content
 }
 
 function extractTextFromElement(element, includeMore = false) {
@@ -722,7 +854,7 @@ function extractTextFromElement(element, includeMore = false) {
     return '';
   }
   
-  const maxLength = includeMore ? 500 : 300; // Get more text when expanding
+  const maxLength = includeMore ? 500 : 400; // Get more text initially to ensure "show more" appears
   
   // For code blocks, preserve formatting
   if (tagName === 'pre' || tagName === 'code') {
@@ -1262,7 +1394,9 @@ function savePins() {
       return Promise.resolve();
     }
     
-    const url = window.location.href;
+    const pageKey = getPageKey();
+    currentPageKey = pageKey;
+    console.log('Saving pins for page key:', pageKey);
     savePinsPromise = new Promise((resolve, reject) => {
       chrome.storage.local.get(['pins'], (result) => {
         try {
@@ -1274,7 +1408,7 @@ function savePins() {
           }
           
           const allPins = result?.pins || {};
-          allPins[url] = pins;
+          allPins[pageKey] = pins;
           
           if (typeof chrome.storage.local.set === 'function') {
             chrome.storage.local.set({ pins: allPins }, () => {
