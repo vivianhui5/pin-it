@@ -1,0 +1,12 @@
+/* Styles for pin indicators and content script elements */
+
+.pin-indicator {
+  position: absolute;
+  left: 0;
+  width: 4px;
+  background: linear-gradient(to bottom, #4CAF50, #45a049);
+  z-index: 10000;
+  pointer-events: none;
+  box-shadow: 0 0 10px rgba(76, 175, 80, 0.5);
+}
+

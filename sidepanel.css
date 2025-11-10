@@ -1,0 +1,291 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'Georgia', 'Times New Roman', serif;
+  background: #faf9f6;
+  color: #2c2c2c;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.container {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+header {
+  background: #f5f3f0;
+  color: #2c2c2c;
+  padding: 16px;
+  border-bottom: 1px solid #e8e6e3;
+}
+
+header h1 {
+  font-size: 20px;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+
+.scroll-status {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #6b6b6b;
+  margin-top: 8px;
+  padding: 6px 12px;
+  background: #f0ede8;
+  border-radius: 4px;
+}
+
+.scroll-status.show {
+  display: flex;
+}
+
+.spinner {
+  width: 12px;
+  height: 12px;
+  border: 2px solid #d4d0c8;
+  border-top-color: #6b6b6b;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.btn {
+  border: none;
+  border-radius: 6px;
+  padding: 10px 16px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+  width: 100%;
+}
+
+.btn-primary {
+  background: #2c2c2c;
+  color: #faf9f6;
+  border: 1px solid #2c2c2c;
+}
+
+.btn-primary:hover {
+  background: #1a1a1a;
+  border-color: #1a1a1a;
+}
+
+.btn-primary:active {
+  background: #2c2c2c;
+}
+
+.btn-primary:disabled {
+  background: #d4d0c8;
+  border-color: #d4d0c8;
+  color: #9b9b9b;
+  cursor: not-allowed;
+}
+
+.btn-secondary {
+  background: #f5f3f0;
+  color: #2c2c2c;
+  border: 1px solid #e8e6e3;
+}
+
+.btn-secondary:hover {
+  background: #edeae5;
+  border-color: #d4d0c8;
+}
+
+.btn-secondary:active {
+  background: #f5f3f0;
+}
+
+.pins-container {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.pins-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 40px 20px;
+  color: #9b9b9b;
+}
+
+.empty-state p {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.pin-item {
+  background: #ffffff;
+  border-radius: 4px;
+  padding: 12px;
+  cursor: pointer;
+  transition: all 0.2s;
+  border: 1px solid #e8e6e3;
+  position: relative;
+}
+
+.pin-item:hover {
+  background: #faf9f6;
+  border-color: #d4d0c8;
+}
+
+.pin-item:active {
+  transform: none;
+}
+
+.pin-item.scrolling {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.pin-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+  gap: 8px;
+}
+
+.pin-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: #2c2c2c;
+  background: #f5f3f0;
+  padding: 4px 8px;
+  border-radius: 3px;
+  cursor: text;
+  outline: none;
+  border: 1px solid transparent;
+  min-width: 100px;
+  display: inline-block;
+  transition: all 0.2s;
+}
+
+.pin-name:hover {
+  background: #edeae5;
+  border-color: #d4d0c8;
+}
+
+.pin-name[contenteditable="true"] {
+  background: #ffffff;
+  border: 1px solid #2c2c2c;
+  padding: 4px 8px;
+  border-radius: 3px;
+  box-shadow: 0 0 0 2px rgba(44, 44, 44, 0.1);
+}
+
+.pin-time {
+  font-size: 11px;
+  color: #9b9b9b;
+}
+
+.pin-preview-container {
+  margin-bottom: 4px;
+}
+
+.pin-preview-short {
+  font-size: 13px;
+  color: #4a4a4a;
+  line-height: 1.5;
+}
+
+.pin-preview-full {
+  font-size: 13px;
+  color: #4a4a4a;
+  line-height: 1.5;
+  margin-top: 8px;
+  padding: 8px;
+  background: #f5f3f0;
+  border-radius: 2px;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.pin-expand-btn {
+  background: none;
+  border: none;
+  color: #6b6b6b;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 4px 0;
+  margin-top: 4px;
+  text-decoration: underline;
+  transition: color 0.2s;
+}
+
+.pin-expand-btn:hover {
+  color: #2c2c2c;
+}
+
+.pin-position {
+  font-size: 11px;
+  color: #9b9b9b;
+  margin-top: 4px;
+}
+
+.pin-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.pin-delete {
+  background: transparent;
+  color: #9b9b9b;
+  border: 1px solid #e8e6e3;
+  border-radius: 2px;
+  padding: 4px 8px;
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.pin-delete:hover {
+  background: #f5f3f0;
+  border-color: #d4d0c8;
+  color: #2c2c2c;
+}
+
+footer {
+  padding: 12px;
+  background: #faf9f6;
+  border-top: 1px solid #e8e6e3;
+}
+
+/* Scrollbar styling */
+.pins-container::-webkit-scrollbar {
+  width: 6px;
+}
+
+.pins-container::-webkit-scrollbar-track {
+  background: #f5f3f0;
+}
+
+.pins-container::-webkit-scrollbar-thumb {
+  background: #d4d0c8;
+  border-radius: 3px;
+}
+
+.pins-container::-webkit-scrollbar-thumb:hover {
+  background: #b8b4ac;
+}
+

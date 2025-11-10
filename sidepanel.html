@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pin It - Pins</title>
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Bookmarks</h1>
+      <button id="addPinBtn" class="btn btn-primary" title="Pin current scroll position">
+        + Add Pin
+      </button>
+      <div id="scrollStatus" class="scroll-status">
+        <span class="spinner"></span>
+        <span>Scrolling...</span>
+      </div>
+    </header>
+    
+    <div class="pins-container">
+      <div id="pinsList" class="pins-list">
+        <div class="empty-state">
+          <p>No pins yet. Scroll to a position and click "Add Pin" to create one!</p>
+        </div>
+      </div>
+    </div>
+    
+  </div>
+  
+  <script src="sidepanel.js"></script>
+</body>
+</html>
+

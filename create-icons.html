@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Icon Generator</title>
+</head>
+<body>
+  <h1>Pin It Icon Generator</h1>
+  <p>This page helps you create icons for the extension.</p>
+  <p>For now, you can use any 16x16, 48x48, and 128x128 pixel images.</p>
+  <p>Or use an online tool like <a href="https://www.favicon-generator.org/" target="_blank">Favicon Generator</a> to create icons.</p>
+  
+  <canvas id="icon16" width="16" height="16"></canvas>
+  <canvas id="icon48" width="48" height="48"></canvas>
+  <canvas id="icon128" width="128" height="128"></canvas>
+  
+  <script>
+    function createIcon(canvasId, size) {
+      const canvas = document.getElementById(canvasId);
+      const ctx = canvas.getContext('2d');
+      
+      // Gradient background
+      const gradient = ctx.createLinearGradient(0, 0, size, size);
+      gradient.addColorStop(0, '#667eea');
+      gradient.addColorStop(1, '#764ba2');
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, size, size);
+      
+      // Draw a pin icon
+      ctx.fillStyle = 'white';
+      ctx.beginPath();
+      // Pin head (circle)
+      ctx.arc(size/2, size/3, size/6, 0, Math.PI * 2);
+      ctx.fill();
+      // Pin body (rectangle)
+      ctx.fillRect(size/2 - size/12, size/3 + size/6, size/6, size/3);
+      
+      // Download
+      canvas.toBlob(function(blob) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `icon${size}.png`;
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+    }
+    
+    // Create icons on load
+    window.onload = function() {
+      setTimeout(() => {
+        createIcon('icon16', 16);
+        setTimeout(() => createIcon('icon48', 48), 500);
+        setTimeout(() => createIcon('icon128', 128), 1000);
+      }, 1000);
+    };
+  </script>
+</body>
+</html>
+
